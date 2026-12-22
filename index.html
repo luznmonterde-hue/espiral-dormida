@@ -33,11 +33,12 @@
       position: relative;
       transform-origin: 0 0;
       transform-style: preserve-3d;
-      transition: transform 0.75s cubic-bezier(0.25, 0.8, 0.25, 1);
+      will-change: transform;
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     body.folding #world {
-      transition: transform 0.35s ease-out;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .panel {
@@ -48,6 +49,7 @@
       pointer-events: none;
       transform-style: preserve-3d;
       backface-visibility: hidden;
+      will-change: transform, opacity;
       transform: var(--fold-transform, rotateY(-160deg)) scale(0.97);
       transition:
         transform 0.72s cubic-bezier(0.22, 1, 0.36, 1),
@@ -484,14 +486,24 @@
       });
 
       const endTimer = setTimeout(() => {
-        clearFoldTimers();
+        foldTimers = [];
+        btnReset.disabled = false;
         step = 0;
-        setBodyMode('unfold');
+
         const p1 = PANELES[0];
         const scale = Math.min(window.innerWidth, window.innerHeight) * 0.62 / TILE;
-        applyCamera((p1.c + 0.5) * TILE, (p1.r + 0.5) * TILE, p1.rot, scale);
+
+        // Primero salimos de `folding` y dejamos que el compositor aplique la transición suave
+        document.body.classList.remove('folding');
+        mode = 'unfold';
         counter.textContent = '1 / 39';
-      }, 280 + toFold.length * pace + 750);
+
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            applyCamera((p1.c + 0.5) * TILE, (p1.r + 0.5) * TILE, p1.rot, scale);
+          });
+        });
+      }, 280 + toFold.length * pace + 650);
 
       foldTimers.push(endTimer);
     }
