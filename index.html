@@ -191,9 +191,9 @@
       { id: 34, r: 3, c: 5, rot: 450 },
       { id: 35, r: 2, c: 5, rot: 450 },
 
-      // 36 y 37: sin girar, zoom out para ver ambos a la vez
-      { id: 36, r: 2, c: 4, rot: 450, pairWith: 37 },
-      { id: 37, r: 2, c: 3, rot: 450 },
+      // 36 y 37: encuadre doble, pero desdoble escalonado (primero 36, luego 37)
+      { id: 36, r: 2, c: 4, rot: 450, spreadWith: 37 },
+      { id: 37, r: 2, c: 3, rot: 450, spreadPrev: 36 },
 
       // 38 y 39: últimos paneles / contraportada
       { id: 38, r: 2, c: 2, rot: 360 },
@@ -205,7 +205,7 @@
     const els = {};
 
     function configurarAcordeon(div, prev, curr, idx) {
-      const zig = idx % 2 === 0 ? 1 : -1; // alterna valle/cresta como acordeón
+      const zig = idx % 2 === 0 ? 1 : -1;
 
       if (!prev) {
         div.style.transformOrigin = 'left center';
@@ -218,7 +218,6 @@
       const dr = curr.r - prev.r;
 
       if (dc > 0) {
-        // Avanza a la derecha: bisagra izquierda, alterna sentido del pliegue
         div.style.transformOrigin = 'left center';
         const deg = zig * -160;
         div.style.setProperty('--fold-transform', `rotateY(${deg}deg) scale(0.97)`);
@@ -229,7 +228,6 @@
             : 'linear-gradient(90deg, rgba(255,255,255,0.28), transparent 48%)'
         );
       } else if (dc < 0) {
-        // Avanza a la izquierda: bisagra derecha, alterna sentido del pliegue
         div.style.transformOrigin = 'right center';
         const deg = zig * 160;
         div.style.setProperty('--fold-transform', `rotateY(${deg}deg) scale(0.97)`);
@@ -240,7 +238,6 @@
             : 'linear-gradient(270deg, rgba(255,255,255,0.28), transparent 48%)'
         );
       } else if (dr < 0) {
-        // Sube: bisagra inferior, alterna sentido del pliegue
         div.style.transformOrigin = 'center bottom';
         const deg = zig * -160;
         div.style.setProperty('--fold-transform', `rotateX(${deg}deg) scale(0.97)`);
@@ -251,7 +248,6 @@
             : 'linear-gradient(0deg, rgba(255,255,255,0.28), transparent 48%)'
         );
       } else {
-        // Baja: bisagra superior, alterna sentido del pliegue
         div.style.transformOrigin = 'center top';
         const deg = zig * 160;
         div.style.setProperty('--fold-transform', `rotateX(${deg}deg) scale(0.97)`);
@@ -310,20 +306,37 @@
         `rotate(${rotDeg}deg) scale(${scale}) translate(${-cx}px, ${-cy}px)`;
     }
 
-    function updateVisibility(maxId) {
+    function updateVisibility(maxId, opts = {}) {
+      const { stagger36to37 = false, reverse37to36 = false } = opts;
+
       PANELES.forEach((p, i) => {
         const el = els[p.id];
         const shouldShow = p.id <= maxId;
-        const delay = shouldShow && !el.classList.contains('visible') ? Math.min(i, 2) * 40 : 0;
+        let delay = 0;
+
+        if (shouldShow && !el.classList.contains('visible')) {
+          delay = Math.min(i, 2) * 40;
+          if (stagger36to37 && p.id === 37) delay += 360;
+        } else if (!shouldShow && el.classList.contains('visible')) {
+          if (reverse37to36 && p.id === 37) delay = 0;
+          else if (reverse37to36 && p.id === 36) delay = 260;
+        }
+
         el.style.transitionDelay = `${delay}ms, 0ms, 0ms`;
         el.classList.toggle('visible', shouldShow);
       });
     }
 
-    function renderStep() {
+    function renderStep(opts = {}) {
       document.body.classList.remove('overview');
       const p = PANELES[step];
-      updateVisibility(p.pairWith ? Math.max(p.id, p.pairWith) : p.id);
+      const isSpread = Boolean(p.spreadWith || p.spreadPrev);
+      const maxId = p.spreadWith ? Math.max(p.id, p.spreadWith) : p.id;
+
+      updateVisibility(maxId, {
+        stagger36to37: isSpread && !opts.reverse,
+        reverse37to36: Boolean(opts.reverse)
+      });
 
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -331,15 +344,16 @@
       let cy = (p.r + 0.5) * TILE;
       let scale = Math.min(vw, vh) * 0.62 / TILE;
 
-      if (p.pairWith) {
-        const p2 = PANELES.find(x => x.id === p.pairWith);
+      if (isSpread) {
+        const otherId = p.spreadWith || p.spreadPrev;
+        const p2 = PANELES.find(x => x.id === otherId);
         cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
         cy = ((p.r + p2.r) / 2 + 0.5) * TILE;
         scale = Math.min(vw, vh) * 0.48 / TILE;
       }
 
       applyCamera(cx, cy, p.rot, scale);
-      counter.textContent = p.pairWith ? `${p.id}-${p.pairWith} / 39` : `${p.id} / 39`;
+      counter.textContent = isSpread ? '36-37 / 39' : `${p.id} / 39`;
     }
 
     function showOverview() {
@@ -372,7 +386,7 @@
       if (mode === 'overview') return;
       if (mode === 'inspect') { showOverview(); return; }
 
-      if (PANELES[step].pairWith === 37) {
+      if (PANELES[step].spreadWith === 37) {
         step += 2;
       } else {
         step += 1;
@@ -389,7 +403,7 @@
       if (mode === 'overview' || mode === 'inspect') {
         mode = 'unfold';
         step = PANELES.length - 1;
-        renderStep();
+        renderStep({ reverse: true });
         return;
       }
       if (step <= 0) return;
@@ -398,7 +412,7 @@
       } else {
         step -= 1;
       }
-      renderStep();
+      renderStep({ reverse: true });
     }
 
     document.getElementById('viewport').addEventListener('click', () => {
@@ -412,7 +426,7 @@
       e.stopPropagation();
       mode = 'unfold';
       step = 0;
-      renderStep();
+      renderStep({ reverse: true });
     });
 
     let startX = null;
