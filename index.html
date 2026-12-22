@@ -439,13 +439,22 @@
       let cy = (p.r + 0.5) * TILE;
       let scale = Math.min(vw, vh) * 0.62 / TILE;
 
-      if (isSpread) {
-        const otherId = p.spreadWith || p.spreadPrev;
-        const p2 = PANELES.find(x => x.id === otherId);
-        cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
-        cy = ((p.r + p2.r) / 2 + 0.5) * TILE;
-        scale = Math.min(vw, vh) * 0.48 / TILE;
-      }
+if (isSpread) {
+  const otherId = p.spreadWith || p.spreadPrev;
+  const p2 = PANELES.find(x => x.id === otherId);
+  cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
+  cy = ((p.r + p2.r) / 2 + 0.5) * TILE;
+
+  const spanCols = Math.abs(p.c - p2.c) + 1;
+  const spanRows = Math.abs(p.r - p2.r) + 1;
+  const usableH = vh - 110; // deja espacio para #ui y margen superior
+  const usableW = vw * 0.92;
+
+  scale = Math.min(
+    usableW / (spanCols * TILE),
+    usableH / (spanRows * TILE)
+  ) * 0.92;
+}
 
       applyCamera(cx, cy, p.rot, scale);
       counter.textContent = isSpread ? '36-37 / 39' : `${p.id} / 39`;
