@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Espiral dormida</title>
+  <title>Fanzine en Espiral</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body {
@@ -34,11 +34,11 @@
       transform-origin: 0 0;
       transform-style: preserve-3d;
       will-change: transform;
-      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     body.folding #world {
-      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .panel {
@@ -49,11 +49,10 @@
       pointer-events: none;
       transform-style: preserve-3d;
       backface-visibility: hidden;
-      will-change: transform, opacity;
       transform: var(--fold-transform, rotateY(-160deg)) scale(0.97);
       transition:
-        transform 0.72s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.35s ease,
+        transform 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.32s ease,
         box-shadow 0.25s ease;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
     }
@@ -73,7 +72,7 @@
       pointer-events: none;
       background: var(--crease-gradient, linear-gradient(90deg, rgba(0, 0, 0, 0.45), transparent 48%));
       opacity: 1;
-      transition: opacity 0.72s ease;
+      transition: opacity 0.68s ease;
     }
 
     .panel.visible {
@@ -85,17 +84,25 @@
       opacity: 0.08;
     }
 
-    /* En modo inspección (zoom sobre un panel), sin efecto bisagra ni sombra de pliegue */
+    /* Sin efecto bisagra ni sombra en Vista general ni en Inspección */
+    body.overview .panel.visible,
     body.inspect .panel.visible {
       opacity: 1;
       transform: none !important;
-      transition: opacity 0.25s ease, box-shadow 0.25s ease !important;
+      transition: opacity 0.22s ease, box-shadow 0.25s ease !important;
       transition-delay: 0ms !important;
     }
 
+    body.overview .panel::after,
     body.inspect .panel::after {
       opacity: 0 !important;
-      transition: opacity 0.2s ease !important;
+      transition: opacity 0.18s ease !important;
+    }
+
+    /* Durante el plegado continuo, aligeramos sombras para evitar tirones */
+    body.folding .panel {
+      box-shadow: none;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
     }
 
     body.overview .panel.visible {
@@ -342,11 +349,18 @@
 
     let step = 0;
     let mode = 'unfold'; // 'unfold' | 'overview' | 'inspect' | 'folding'
-    let foldTimers = [];
+    let foldRafId = null;
+    let foldEndTimeout = null;
 
-    function clearFoldTimers() {
-      foldTimers.forEach(id => clearTimeout(id));
-      foldTimers = [];
+    function clearFoldAnimation() {
+      if (foldRafId !== null) {
+        cancelAnimationFrame(foldRafId);
+        foldRafId = null;
+      }
+      if (foldEndTimeout !== null) {
+        clearTimeout(foldEndTimeout);
+        foldEndTimeout = null;
+      }
       btnReset.disabled = false;
       document.body.classList.remove('folding');
     }
@@ -399,7 +413,7 @@
     }
 
     function renderStep(opts = {}) {
-      clearFoldTimers();
+      clearFoldAnimation();
       setBodyMode('unfold');
       const p = PANELES[step];
       const isSpread = Boolean(p.spreadWith || p.spreadPrev);
@@ -429,9 +443,13 @@
     }
 
     function showOverview() {
-      clearFoldTimers();
+      clearFoldAnimation();
       setBodyMode('overview');
-      updateVisibility(PANELES.length);
+      PANELES.forEach(p => {
+        const el = els[p.id];
+        el.style.transitionDelay = '0ms, 0ms, 0ms';
+        el.classList.add('visible');
+      });
       const b = getBounds();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -441,12 +459,16 @@
     }
 
     function focusPanel(id) {
-      clearFoldTimers();
+      clearFoldAnimation();
       setBodyMode('inspect');
       const idx = PANELES.findIndex(x => x.id === id);
       step = idx;
       const p = PANELES[idx];
-      updateVisibility(PANELES.length);
+      PANELES.forEach(item => {
+        const el = els[item.id];
+        el.style.transitionDelay = '0ms, 0ms, 0ms';
+        el.classList.add('visible');
+      });
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const scale = Math.min(vw, vh) * 0.62 / TILE;
@@ -455,7 +477,7 @@
     }
 
     function foldBackContinuously() {
-      clearFoldTimers();
+      clearFoldAnimation();
       setBodyMode('folding');
       btnReset.disabled = true;
 
@@ -471,41 +493,50 @@
       const overviewScale = Math.min((vw * 0.86) / b.w, (vh * 0.82) / b.h);
       applyCamera(b.cx, b.cy, 0, overviewScale);
 
-      const reversed = [...PANELES].reverse(); // 39 -> 1
-      const pace = 95;
-      const toFold = reversed.slice(0, -1); // deja el 1 abierto
+      const toFold = PANELES.slice(1).reverse(); // 39 -> 2
+      const pace = 90;
+      const startDelay = 300;
+      const startTime = performance.now() + startDelay;
+      let nextIdx = 0;
 
-      toFold.forEach((p, idx) => {
-        const t = setTimeout(() => {
+      function tick(now) {
+        if (mode !== 'folding') return;
+
+        while (nextIdx < toFold.length && now >= startTime + nextIdx * pace) {
+          const p = toFold[nextIdx];
           const el = els[p.id];
           el.style.transitionDelay = '0ms, 0ms, 0ms';
           el.classList.remove('visible');
           counter.textContent = `Plegando ${p.id}...`;
-        }, 280 + idx * pace);
-        foldTimers.push(t);
-      });
+          nextIdx++;
+        }
 
-      const endTimer = setTimeout(() => {
-        foldTimers = [];
-        btnReset.disabled = false;
-        step = 0;
+        if (nextIdx < toFold.length) {
+          foldRafId = requestAnimationFrame(tick);
+        } else {
+          foldEndTimeout = setTimeout(() => {
+            foldRafId = null;
+            foldEndTimeout = null;
+            btnReset.disabled = false;
+            step = 0;
 
-        const p1 = PANELES[0];
-        const scale = Math.min(window.innerWidth, window.innerHeight) * 0.62 / TILE;
+            const p1 = PANELES[0];
+            const scale = Math.min(window.innerWidth, window.innerHeight) * 0.62 / TILE;
 
-        // Primero salimos de `folding` y dejamos que el compositor aplique la transición suave
-        document.body.classList.remove('folding');
-        mode = 'unfold';
-        counter.textContent = '1 / 39';
+            document.body.classList.remove('folding');
+            mode = 'unfold';
+            counter.textContent = '1 / 39';
 
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            applyCamera((p1.c + 0.5) * TILE, (p1.r + 0.5) * TILE, p1.rot, scale);
-          });
-        });
-      }, 280 + toFold.length * pace + 650);
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                applyCamera((p1.c + 0.5) * TILE, (p1.r + 0.5) * TILE, p1.rot, scale);
+              });
+            });
+          }, 560);
+        }
+      }
 
-      foldTimers.push(endTimer);
+      foldRafId = requestAnimationFrame(tick);
     }
 
     function nextStep() {
