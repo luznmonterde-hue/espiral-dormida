@@ -34,6 +34,10 @@
       transition: transform 0.75s cubic-bezier(0.25, 0.8, 0.25, 1);
     }
 
+    body.folding #world {
+      transition: transform 0.35s ease-out;
+    }
+
     .panel {
       position: absolute;
       width: var(--size);
@@ -44,7 +48,7 @@
       backface-visibility: hidden;
       transform: var(--fold-transform, rotateY(-160deg)) scale(0.97);
       transition:
-        transform 0.82s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.72s cubic-bezier(0.22, 1, 0.36, 1),
         opacity 0.35s ease,
         box-shadow 0.25s ease;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
@@ -65,7 +69,7 @@
       pointer-events: none;
       background: var(--crease-gradient, linear-gradient(90deg, rgba(0, 0, 0, 0.45), transparent 48%));
       opacity: 1;
-      transition: opacity 0.82s ease;
+      transition: opacity 0.72s ease;
     }
 
     .panel.visible {
@@ -75,6 +79,19 @@
 
     .panel.visible::after {
       opacity: 0.08;
+    }
+
+    /* En modo inspección (zoom sobre un panel), sin efecto bisagra ni sombra de pliegue */
+    body.inspect .panel.visible {
+      opacity: 1;
+      transform: none !important;
+      transition: opacity 0.25s ease, box-shadow 0.25s ease !important;
+      transition-delay: 0ms !important;
+    }
+
+    body.inspect .panel::after {
+      opacity: 0 !important;
+      transition: opacity 0.2s ease !important;
     }
 
     body.overview .panel.visible {
@@ -101,8 +118,9 @@
       border-radius: 999px;
       border: 1px solid rgba(28, 25, 23, 0.18);
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+      white-space: nowrap;
     }
-    button {
+    button, a.btn-link {
       background: transparent;
       color: #1c1917;
       border: 1px solid rgba(28, 25, 23, 0.25);
@@ -111,17 +129,24 @@
       font-family: inherit;
       font-size: 13px;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
       transition: background 0.2s, color 0.2s;
     }
-    button:hover {
+    button:hover:not(:disabled), a.btn-link:hover {
       background: #1c1917;
       color: #f4f1ea;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
     #counter {
       font-size: 13px;
       opacity: 0.75;
       padding: 0 6px;
-      min-width: 68px;
+      min-width: 96px;
       text-align: center;
     }
   </style>
@@ -137,11 +162,14 @@
     <button id="btn-next" title="Siguiente paso">→</button>
     <button id="btn-overview">Vista general</button>
     <button id="btn-reset">Volver a doblar</button>
+    <a id="btn-ig" class="btn-link" href="https://www.instagram.com/TU_CUENTA/" target="_blank" rel="noopener noreferrer">Instagram</a>
   </div>
 
   <script>
     const TILE = 240;
+    const INSTAGRAM_URL = 'https://www.instagram.com/TU_CUENTA/';
     document.documentElement.style.setProperty('--size', TILE + 'px');
+    document.getElementById('btn-ig').href = INSTAGRAM_URL;
 
     const PANELES = [
       // 1 al 8: recto (0°)
@@ -191,7 +219,7 @@
       { id: 34, r: 3, c: 5, rot: 450 },
       { id: 35, r: 2, c: 5, rot: 450 },
 
-      // 36 y 37: encuadre doble, pero desdoble escalonado (primero 36, luego 37)
+      // 36 y 37: encuadre doble, desdoble escalonado (primero 36, luego 37)
       { id: 36, r: 2, c: 4, rot: 450, spreadWith: 37 },
       { id: 37, r: 2, c: 3, rot: 450, spreadPrev: 36 },
 
@@ -202,6 +230,7 @@
 
     const world = document.getElementById('world');
     const counter = document.getElementById('counter');
+    const btnReset = document.getElementById('btn-reset');
     const els = {};
 
     function configurarAcordeon(div, prev, curr, idx) {
@@ -285,7 +314,22 @@
     });
 
     let step = 0;
-    let mode = 'unfold'; // 'unfold' | 'overview' | 'inspect'
+    let mode = 'unfold'; // 'unfold' | 'overview' | 'inspect' | 'folding'
+    let foldTimers = [];
+
+    function clearFoldTimers() {
+      foldTimers.forEach(id => clearTimeout(id));
+      foldTimers = [];
+      btnReset.disabled = false;
+      document.body.classList.remove('folding');
+    }
+
+    function setBodyMode(nextMode) {
+      mode = nextMode;
+      document.body.classList.toggle('overview', mode === 'overview');
+      document.body.classList.toggle('inspect', mode === 'inspect');
+      document.body.classList.toggle('folding', mode === 'folding');
+    }
 
     function getBounds() {
       let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
@@ -328,7 +372,8 @@
     }
 
     function renderStep(opts = {}) {
-      document.body.classList.remove('overview');
+      clearFoldTimers();
+      setBodyMode('unfold');
       const p = PANELES[step];
       const isSpread = Boolean(p.spreadWith || p.spreadPrev);
       const maxId = p.spreadWith ? Math.max(p.id, p.spreadWith) : p.id;
@@ -357,8 +402,8 @@
     }
 
     function showOverview() {
-      mode = 'overview';
-      document.body.classList.add('overview');
+      clearFoldTimers();
+      setBodyMode('overview');
       updateVisibility(PANELES.length);
       const b = getBounds();
       const vw = window.innerWidth;
@@ -369,12 +414,12 @@
     }
 
     function focusPanel(id) {
-      mode = 'inspect';
-      document.body.classList.remove('overview');
+      clearFoldTimers();
+      setBodyMode('inspect');
       const idx = PANELES.findIndex(x => x.id === id);
       step = idx;
       const p = PANELES[idx];
-      updateVisibility(p.id);
+      updateVisibility(PANELES.length);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const scale = Math.min(vw, vh) * 0.62 / TILE;
@@ -382,7 +427,55 @@
       counter.textContent = `Panel ${p.id}`;
     }
 
+    function foldBackContinuously() {
+      clearFoldTimers();
+      setBodyMode('folding');
+      btnReset.disabled = true;
+
+      // Muestra todos sin delay para poder plegarlos de 39 a 1 en cadena
+      PANELES.forEach(p => {
+        const el = els[p.id];
+        el.style.transitionDelay = '0ms, 0ms, 0ms';
+        el.classList.add('visible');
+      });
+
+      const b = getBounds();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const overviewScale = Math.min((vw * 0.86) / b.w, (vh * 0.82) / b.h);
+      applyCamera(b.cx, b.cy, 0, overviewScale);
+
+      const reversed = [...PANELES].reverse(); // 39 -> 1
+      const pace = 95; // ms entre cada pliegue
+
+      // Deja el panel 1 abierto al final para que quede doblado en portada
+      const toFold = reversed.slice(0, -1);
+
+      toFold.forEach((p, idx) => {
+        const t = setTimeout(() => {
+          const el = els[p.id];
+          el.style.transitionDelay = '0ms, 0ms, 0ms';
+          el.classList.remove('visible');
+          counter.textContent = `Plegando ${p.id}...`;
+        }, 280 + idx * pace);
+        foldTimers.push(t);
+      });
+
+      const endTimer = setTimeout(() => {
+        clearFoldTimers();
+        step = 0;
+        setBodyMode('unfold');
+        const p1 = PANELES[0];
+        const scale = Math.min(window.innerWidth, window.innerHeight) * 0.62 / TILE;
+        applyCamera((p1.c + 0.5) * TILE, (p1.r + 0.5) * TILE, p1.rot, scale);
+        counter.textContent = '1 / 39';
+      }, 280 + toFold.length * pace + 750);
+
+      foldTimers.push(endTimer);
+    }
+
     function nextStep() {
+      if (mode === 'folding') return;
       if (mode === 'overview') return;
       if (mode === 'inspect') { showOverview(); return; }
 
@@ -400,6 +493,7 @@
     }
 
     function prevStep() {
+      if (mode === 'folding') return;
       if (mode === 'overview' || mode === 'inspect') {
         mode = 'unfold';
         step = PANELES.length - 1;
@@ -424,9 +518,7 @@
     document.getElementById('btn-overview').addEventListener('click', (e) => { e.stopPropagation(); showOverview(); });
     document.getElementById('btn-reset').addEventListener('click', (e) => {
       e.stopPropagation();
-      mode = 'unfold';
-      step = 0;
-      renderStep({ reverse: true });
+      foldBackContinuously();
     });
 
     let startX = null;
@@ -443,7 +535,7 @@
 
     window.addEventListener('resize', () => {
       if (mode === 'overview') showOverview();
-      else renderStep();
+      else if (mode !== 'folding') renderStep();
     });
 
     renderStep();
