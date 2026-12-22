@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fanzine en Espiral</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #f4f1ea;
+      color: #1c1917;
+      font-family: Georgia, "Times New Roman", serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    /* Escenario donde vive la cámara */
+    #viewport {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+    }
+
+    /* Contenedor que se traslada, rota y escala suavemente */
+    #world {
+      position: relative;
+      transform-origin: 0 0;
+      transition: transform 0.75s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+    /* Cada cuadradito del fanzine */
+    .panel {
+      position: absolute;
+      width: var(--size);
+      height: var(--size);
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease, box-shadow 0.25s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+    }
+    .panel.visible {
+      opacity: 1;
+    }
+    body.overview .panel.visible {
+      pointer-events: auto;
+      cursor: zoom-in;
+    }
+    body.overview .panel.visible:hover {
+      box-shadow: 0 0 0 4px #1c1917, 0 12px 28px rgba(0, 0, 0, 0.22);
+      z-index: 10;
+    }
+
+    /* Barra inferior editorial y discreta */
+    #ui {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      z-index: 100;
+      background: rgba(244, 241, 234, 0.88);
+      backdrop-filter: blur(8px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(28, 25, 23, 0.18);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+    button {
+      background: transparent;
+      color: #1c1917;
+      border: 1px solid rgba(28, 25, 23, 0.25);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    button:hover {
+      background: #1c1917;
+      color: #f4f1ea;
+    }
+    #counter {
+      font-size: 13px;
+      opacity: 0.75;
+      padding: 0 6px;
+      min-width: 58px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <div id="world"></div>
+  </div>
+
+  <div id="ui">
+    <button id="btn-prev" title="Paso anterior">←</button>
+    <span id="counter">1 / 39</span>
+    <button id="btn-next" title="Siguiente paso">→</button>
+    <button id="btn-overview">Vista general</button>
+    <button id="btn-reset">Volver a doblar</button>
+  </div>
+
+  <script>
+    const TILE = 240; // Tamaño base en píxeles de cada cuadradito en el lienzo
+    document.documentElement.style.setProperty('--size', TILE + 'px');
+
+    /*
+      PANELES (39 módulos):
+      - r: fila, c: columna en la espiral
+      - rot: ángulo de giro de la cámara en grados (si gira al revés, cambia el signo)
+      - pairWith: opcional, para mostrar dos cuadros juntos con zoom out
+    */
+    const PANELES = [
+      // 1 al 8: recto (0°)
+      { id: 1,  r: 7, c: 0, rot: 0 },
+      { id: 2,  r: 7, c: 1, rot: 0 },
+      { id: 3,  r: 7, c: 2, rot: 0 },
+      { id: 4,  r: 7, c: 3, rot: 0 },
+      { id: 5,  r: 7, c: 4, rot: 0 },
+      { id: 6,  r: 7, c: 5, rot: 0 },
+      { id: 7,  r: 7, c: 6, rot: 0 },
+      { id: 8,  r: 7, c: 7, rot: 0 },
+
+      // 9 al 14: giro +90°
+      { id: 9,  r: 6, c: 7, rot: 90 },
+      { id: 10, r: 5, c: 7, rot: 90 },
+      { id: 11, r: 4, c: 7, rot: 90 },
+      { id: 12, r: 3, c: 7, rot: 90 },
+      { id: 13, r: 2, c: 7, rot: 90 },
+      { id: 14, r: 1, c: 7, rot: 90 },
+
+      // 15 al 22: giro +90° (180° acumulado)
+      { id: 15, r: 0, c: 7, rot: 180 },
+      { id: 16, r: 0, c: 6, rot: 180 },
+      { id: 17, r: 0, c: 5, rot: 180 },
+      { id: 18, r: 0, c: 4, rot: 180 },
+      { id: 19, r: 0, c: 3, rot: 180 },
+      { id: 20, r: 0, c: 2, rot: 180 },
+      { id: 21, r: 0, c: 1, rot: 180 },
+      { id: 22, r: 0, c: 0, rot: 180 },
+
+      // 23 al 27: giro +90° (270° acumulado)
+      { id: 23, r: 1, c: 0, rot: 270 },
+      { id: 24, r: 2, c: 0, rot: 270 },
+      { id: 25, r: 3, c: 0, rot: 270 },
+      { id: 26, r: 4, c: 0, rot: 270 },
+      { id: 27, r: 5, c: 0, rot: 270 },
+
+      // 28 al 32: giro +90° (360° acumulado)
+      { id: 28, r: 5, c: 1, rot: 360 },
+      { id: 29, r: 5, c: 2, rot: 360 },
+      { id: 30, r: 5, c: 3, rot: 360 },
+      { id: 31, r: 5, c: 4, rot: 360 },
+      { id: 32, r: 5, c: 5, rot: 360 },
+
+      // 33 y 34: giro +90° (450° acumulado)
+      { id: 33, r: 4, c: 5, rot: 450 },
+      { id: 34, r: 3, c: 5, rot: 450 },
+
+      // 35 y 36: sin girar, zoom out para ver ambos a la vez
+      { id: 35, r: 2, c: 5, rot: 450, pairWith: 36 },
+      { id: 36, r: 2, c: 4, rot: 450 },
+
+      // 37: giro -90° respecto al anterior (360° acumulado)
+      { id: 37, r: 2, c: 3, rot: 360 },
+
+      // 38 y 39: últimos paneles / contraportada
+      { id: 38, r: 2, c: 2, rot: 360 },
+      { id: 39, r: 3, c: 2, rot: 360 }
+    ];
+
+    const world = document.getElementById('world');
+    const counter = document.getElementById('counter');
+    const els = {};
+
+    // Crear los 39 paneles usando los nombres 01@4x.png ... 39@4x.png
+    PANELES.forEach(p => {
+      const div = document.createElement('div');
+      div.className = 'panel';
+      div.style.left = (p.c * TILE) + 'px';
+      div.style.top  = (p.r * TILE) + 'px';
+      const num = String(p.id).padStart(2, '0');
+      div.style.backgroundImage = `url("img/${num}@4x.png")`;
+      div.addEventListener('click', (e) => {
+        if (mode === 'overview') {
+          e.stopPropagation();
+          focusPanel(p.id);
+        }
+      });
+      world.appendChild(div);
+      els[p.id] = div;
+    });
+
+    let step = 0; // índice en PANELES
+    let mode = 'unfold'; // 'unfold' | 'overview' | 'inspect'
+
+    function getBounds() {
+      let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+      PANELES.forEach(p => {
+        minR = Math.min(minR, p.r); maxR = Math.max(maxR, p.r);
+        minC = Math.min(minC, p.c); maxC = Math.max(maxC, p.c);
+      });
+      return {
+        cx: ((minC + maxC + 1) / 2) * TILE,
+        cy: ((minR + maxR + 1) / 2) * TILE,
+        w: (maxC - minC + 1) * TILE,
+        h: (maxR - minR + 1) * TILE
+      };
+    }
+
+    function applyCamera(cx, cy, rotDeg, scale) {
+      world.style.transform =
+        `rotate(${rotDeg}deg) scale(${scale}) translate(${-cx}px, ${-cy}px)`;
+    }
+
+    function updateVisibility(maxId) {
+      PANELES.forEach(p => {
+        els[p.id].classList.toggle('visible', p.id <= maxId);
+      });
+    }
+
+    function renderStep() {
+      document.body.classList.remove('overview');
+      const p = PANELES[step];
+      updateVisibility(p.pairWith ? Math.max(p.id, p.pairWith) : p.id);
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let cx = (p.c + 0.5) * TILE;
+      let cy = (p.r + 0.5) * TILE;
+      let scale = Math.min(vw, vh) * 0.62 / TILE;
+
+      // Caso especial 35-36: centrar entre ambos y hacer zoom out
+      if (p.pairWith) {
+        const p2 = PANELES.find(x => x.id === p.pairWith);
+        cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
+        cy = ((p.r + p2.r) / 2 + 0.5) * TILE;
+        scale = Math.min(vw, vh) * 0.48 / TILE;
+      }
+
+      applyCamera(cx, cy, p.rot, scale);
+      counter.textContent = p.pairWith ? `${p.id}-${p.pairWith} / 39` : `${p.id} / 39`;
+    }
+
+    function showOverview() {
+      mode = 'overview';
+      document.body.classList.add('overview');
+      updateVisibility(PANELES.length);
+      const b = getBounds();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const scale = Math.min((vw * 0.86) / b.w, (vh * 0.82) / b.h);
+      applyCamera(b.cx, b.cy, 0, scale);
+      counter.textContent = 'Espiral completa';
+    }
+
+    function focusPanel(id) {
+      mode = 'inspect';
+      document.body.classList.remove('overview');
+      const idx = PANELES.findIndex(x => x.id === id);
+      step = idx;
+      const p = PANELES[idx];
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const scale = Math.min(vw, vh) * 0.62 / TILE;
+      applyCamera((p.c + 0.5) * TILE, (p.r + 0.5) * TILE, p.rot, scale);
+      counter.textContent = `Panel ${p.id}`;
+    }
+
+    function nextStep() {
+      if (mode === 'overview') return;
+      if (mode === 'inspect') { showOverview(); return; }
+
+      if (PANELES[step].pairWith === 36) {
+        step += 2;
+      } else {
+        step += 1;
+      }
+
+      if (step >= PANELES.length) {
+        showOverview();
+      } else {
+        renderStep();
+      }
+    }
+
+    function prevStep() {
+      if (mode === 'overview' || mode === 'inspect') {
+        mode = 'unfold';
+        step = PANELES.length - 1;
+        renderStep();
+        return;
+      }
+      if (step <= 0) return;
+      if (PANELES[step - 1].id === 36 && step >= 2) {
+        step -= 2;
+      } else {
+        step -= 1;
+      }
+      renderStep();
+    }
+
+    document.getElementById('viewport').addEventListener('click', () => {
+      if (mode === 'unfold') nextStep();
+      else if (mode === 'inspect') showOverview();
+    });
+    document.getElementById('btn-next').addEventListener('click', (e) => { e.stopPropagation(); nextStep(); });
+    document.getElementById('btn-prev').addEventListener('click', (e) => { e.stopPropagation(); prevStep(); });
+    document.getElementById('btn-overview').addEventListener('click', (e) => { e.stopPropagation(); showOverview(); });
+    document.getElementById('btn-reset').addEventListener('click', (e) => {
+      e.stopPropagation();
+      mode = 'unfold';
+      step = 0;
+      renderStep();
+    });
+
+    let startX = null;
+    window.addEventListener('pointerdown', e => startX = e.clientX);
+    window.addEventListener('pointerup', e => {
+      if (startX === null) return;
+      const dx = e.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) > 50 && mode === 'unfold') {
+        if (dx < 0) nextStep();
+        else prevStep();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (mode === 'overview') showOverview();
+      else renderStep();
+    });
+
+    renderStep();
+  </script>
+</body>
+</html>
