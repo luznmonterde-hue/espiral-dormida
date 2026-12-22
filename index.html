@@ -24,11 +24,13 @@
       justify-content: center;
       cursor: pointer;
       position: relative;
+      perspective: 2200px;
     }
 
     #world {
       position: relative;
       transform-origin: 0 0;
+      transform-style: preserve-3d;
       transition: transform 0.75s cubic-bezier(0.25, 0.8, 0.25, 1);
     }
 
@@ -40,12 +42,36 @@
       background-position: center;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.45s ease, box-shadow 0.25s ease;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      transform: var(--fold-transform, rotateY(-135deg)) scale(0.96);
+      transition:
+        transform 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.35s ease,
+        box-shadow 0.25s ease;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
     }
+
+    /* Sombra dinámica en el pliegue */
+    .panel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: var(--crease-gradient, linear-gradient(90deg, rgba(0, 0, 0, 0.42), transparent 45%));
+      opacity: 1;
+      transition: opacity 0.8s ease;
+    }
+
     .panel.visible {
       opacity: 1;
+      transform: rotateX(0deg) rotateY(0deg) scale(1);
     }
+
+    .panel.visible::after {
+      opacity: 0.08;
+    }
+
     body.overview .panel.visible {
       pointer-events: auto;
       cursor: zoom-in;
@@ -113,73 +139,98 @@
     document.documentElement.style.setProperty('--size', TILE + 'px');
 
     const PANELES = [
-      // 1 al 8: recto (0°)
-      { id: 1,  r: 7, c: 0, rot: 0 },
-      { id: 2,  r: 7, c: 1, rot: 0 },
-      { id: 3,  r: 7, c: 2, rot: 0 },
-      { id: 4,  r: 7, c: 3, rot: 0 },
-      { id: 5,  r: 7, c: 4, rot: 0 },
-      { id: 6,  r: 7, c: 5, rot: 0 },
-      { id: 7,  r: 7, c: 6, rot: 0 },
-      { id: 8,  r: 7, c: 7, rot: 0 },
+      { id: 1,  r: 7, c: 0 },
+      { id: 2,  r: 7, c: 1 },
+      { id: 3,  r: 7, c: 2 },
+      { id: 4,  r: 7, c: 3 },
+      { id: 5,  r: 7, c: 4 },
+      { id: 6,  r: 7, c: 5 },
+      { id: 7,  r: 7, c: 6 },
+      { id: 8,  r: 7, c: 7 },
 
-      // 9 al 14: giro +90°
-      { id: 9,  r: 6, c: 7, rot: 90 },
-      { id: 10, r: 5, c: 7, rot: 90 },
-      { id: 11, r: 4, c: 7, rot: 90 },
-      { id: 12, r: 3, c: 7, rot: 90 },
-      { id: 13, r: 2, c: 7, rot: 90 },
-      { id: 14, r: 1, c: 7, rot: 90 },
+      { id: 9,  r: 6, c: 7 },
+      { id: 10, r: 5, c: 7 },
+      { id: 11, r: 4, c: 7 },
+      { id: 12, r: 3, c: 7 },
+      { id: 13, r: 2, c: 7 },
+      { id: 14, r: 1, c: 7 },
 
-      // 15 al 22: giro +90° (180° acumulado)
-      { id: 15, r: 0, c: 7, rot: 180 },
-      { id: 16, r: 0, c: 6, rot: 180 },
-      { id: 17, r: 0, c: 5, rot: 180 },
-      { id: 18, r: 0, c: 4, rot: 180 },
-      { id: 19, r: 0, c: 3, rot: 180 },
-      { id: 20, r: 0, c: 2, rot: 180 },
-      { id: 21, r: 0, c: 1, rot: 180 },
-      { id: 22, r: 0, c: 0, rot: 180 },
+      { id: 15, r: 0, c: 7 },
+      { id: 16, r: 0, c: 6 },
+      { id: 17, r: 0, c: 5 },
+      { id: 18, r: 0, c: 4 },
+      { id: 19, r: 0, c: 3 },
+      { id: 20, r: 0, c: 2 },
+      { id: 21, r: 0, c: 1 },
+      { id: 22, r: 0, c: 0 },
 
-      // 23 al 27: giro +90° (270° acumulado)
-      { id: 23, r: 1, c: 0, rot: 270 },
-      { id: 24, r: 2, c: 0, rot: 270 },
-      { id: 25, r: 3, c: 0, rot: 270 },
-      { id: 26, r: 4, c: 0, rot: 270 },
-      { id: 27, r: 5, c: 0, rot: 270 },
+      { id: 23, r: 1, c: 0 },
+      { id: 24, r: 2, c: 0 },
+      { id: 25, r: 3, c: 0 },
+      { id: 26, r: 4, c: 0 },
+      { id: 27, r: 5, c: 0 },
 
-      // 28 al 32: giro +90° (360° acumulado)
-      { id: 28, r: 5, c: 1, rot: 360 },
-      { id: 29, r: 5, c: 2, rot: 360 },
-      { id: 30, r: 5, c: 3, rot: 360 },
-      { id: 31, r: 5, c: 4, rot: 360 },
-      { id: 32, r: 5, c: 5, rot: 360 },
+      { id: 28, r: 5, c: 1 },
+      { id: 29, r: 5, c: 2 },
+      { id: 30, r: 5, c: 3 },
+      { id: 31, r: 5, c: 4 },
+      { id: 32, r: 5, c: 5 },
 
-      // 33 al 35: giro +90° (450° acumulado)
-      { id: 33, r: 4, c: 5, rot: 450 },
-      { id: 34, r: 3, c: 5, rot: 450 },
-      { id: 35, r: 2, c: 5, rot: 450 },
+      { id: 33, r: 4, c: 5 },
+      { id: 34, r: 3, c: 5 },
+      { id: 35, r: 2, c: 5 },
 
-      // 36 y 37: sin girar, zoom out para ver ambos a la vez
-      { id: 36, r: 2, c: 4, rot: 450, pairWith: 37 },
-      { id: 37, r: 2, c: 3, rot: 450 },
+      { id: 36, r: 2, c: 4, pairWith: 37 },
+      { id: 37, r: 2, c: 3 },
 
-      // 38 y 39: últimos paneles / contraportada
-      { id: 38, r: 2, c: 2, rot: 360 },
-      { id: 39, r: 3, c: 2, rot: 360 }
+      { id: 38, r: 2, c: 2 },
+      { id: 39, r: 3, c: 2 }
     ];
 
     const world = document.getElementById('world');
     const counter = document.getElementById('counter');
     const els = {};
 
-    PANELES.forEach(p => {
+    function configurarBisagra(div, prev, curr) {
+      if (!prev) {
+        div.style.transformOrigin = 'left center';
+        div.style.setProperty('--fold-transform', 'rotateY(-135deg) scale(0.96)');
+        div.style.setProperty('--crease-gradient', 'linear-gradient(90deg, rgba(0,0,0,0.42), transparent 45%)');
+        return;
+      }
+
+      const dc = curr.c - prev.c;
+      const dr = curr.r - prev.r;
+
+      if (dc > 0) {
+        div.style.transformOrigin = 'left center';
+        div.style.setProperty('--fold-transform', 'rotateY(-150deg) scale(0.97)');
+        div.style.setProperty('--crease-gradient', 'linear-gradient(90deg, rgba(0,0,0,0.45), transparent 45%)');
+      } else if (dc < 0) {
+        div.style.transformOrigin = 'right center';
+        div.style.setProperty('--fold-transform', 'rotateY(150deg) scale(0.97)');
+        div.style.setProperty('--crease-gradient', 'linear-gradient(270deg, rgba(0,0,0,0.45), transparent 45%)');
+      } else if (dr < 0) {
+        div.style.transformOrigin = 'center bottom';
+        div.style.setProperty('--fold-transform', 'rotateX(-150deg) scale(0.97)');
+        div.style.setProperty('--crease-gradient', 'linear-gradient(0deg, rgba(0,0,0,0.45), transparent 45%)');
+      } else {
+        div.style.transformOrigin = 'center top';
+        div.style.setProperty('--fold-transform', 'rotateX(150deg) scale(0.97)');
+        div.style.setProperty('--crease-gradient', 'linear-gradient(180deg, rgba(0,0,0,0.45), transparent 45%)');
+      }
+    }
+
+    PANELES.forEach((p, idx) => {
       const div = document.createElement('div');
       div.className = 'panel';
       div.style.left = (p.c * TILE) + 'px';
       div.style.top  = (p.r * TILE) + 'px';
       const num = String(p.id).padStart(2, '0');
       div.style.backgroundImage = `url("img/${num}@4x.png")`;
+
+      configurarBisagra(div, idx > 0 ? PANELES[idx - 1] : null, p);
+
       div.addEventListener('click', (e) => {
         if (mode === 'overview') {
           e.stopPropagation();
@@ -207,14 +258,18 @@
       };
     }
 
-    function applyCamera(cx, cy, rotDeg, scale) {
+    function applyCamera(cx, cy, scale) {
       world.style.transform =
-        `rotate(${rotDeg}deg) scale(${scale}) translate(${-cx}px, ${-cy}px)`;
+        `scale(${scale}) translate(${-cx}px, ${-cy}px)`;
     }
 
     function updateVisibility(maxId) {
-      PANELES.forEach(p => {
-        els[p.id].classList.toggle('visible', p.id <= maxId);
+      PANELES.forEach((p, i) => {
+        const el = els[p.id];
+        const shouldShow = p.id <= maxId;
+        const delay = shouldShow && !el.classList.contains('visible') ? Math.min(i, 2) * 35 : 0;
+        el.style.transitionDelay = `${delay}ms, 0ms, 0ms`;
+        el.classList.toggle('visible', shouldShow);
       });
     }
 
@@ -236,7 +291,7 @@
         scale = Math.min(vw, vh) * 0.48 / TILE;
       }
 
-      applyCamera(cx, cy, p.rot, scale);
+      applyCamera(cx, cy, scale);
       counter.textContent = p.pairWith ? `${p.id}-${p.pairWith} / 39` : `${p.id} / 39`;
     }
 
@@ -248,7 +303,7 @@
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const scale = Math.min((vw * 0.86) / b.w, (vh * 0.82) / b.h);
-      applyCamera(b.cx, b.cy, 0, scale);
+      applyCamera(b.cx, b.cy, scale);
       counter.textContent = 'Espiral completa';
     }
 
@@ -258,10 +313,11 @@
       const idx = PANELES.findIndex(x => x.id === id);
       step = idx;
       const p = PANELES[idx];
+      updateVisibility(p.id);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const scale = Math.min(vw, vh) * 0.62 / TILE;
-      applyCamera((p.c + 0.5) * TILE, (p.r + 0.5) * TILE, p.rot, scale);
+      applyCamera((p.c + 0.5) * TILE, (p.r + 0.5) * TILE, scale);
       counter.textContent = `Panel ${p.id}`;
     }
 
