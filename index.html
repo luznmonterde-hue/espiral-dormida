@@ -169,12 +169,17 @@
       { id: 33, r: 4, c: 5, rot: 450 },
       { id: 34, r: 3, c: 5, rot: 450 },
 
-      // 35 y 36: sin girar, zoom out para ver ambos a la vez
-      { id: 35, r: 2, c: 5, rot: 450, pairWith: 36 },
-      { id: 36, r: 2, c: 4, rot: 450 },
+      // 35: paso normal antes del par
+      { id: 35, r: 2, c: 5, rot: 450 },
 
-      // 37: giro -90° respecto al anterior (360° acumulado)
-      { id: 37, r: 2, c: 3, rot: 360 },
+      // 36 y 37: sin girar, zoom out para ver ambos a la vez
+      { id: 36, r: 2, c: 4, rot: 450, pairWith: 37 },
+      { id: 37, r: 2, c: 3, rot: 450 },
+
+      // 38 y 39: últimos paneles / contraportada
+      { id: 38, r: 2, c: 2, rot: 360 },
+      { id: 39, r: 3, c: 2, rot: 360 }
+
 
       // 38 y 39: últimos paneles / contraportada
       { id: 38, r: 2, c: 2, rot: 360 },
@@ -242,7 +247,7 @@
       let cy = (p.r + 0.5) * TILE;
       let scale = Math.min(vw, vh) * 0.62 / TILE;
 
-      // Caso especial 35-36: centrar entre ambos y hacer zoom out
+      // Caso especial 36-37: centrar entre ambos y hacer zoom out
       if (p.pairWith) {
         const p2 = PANELES.find(x => x.id === p.pairWith);
         cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
@@ -253,6 +258,40 @@
       applyCamera(cx, cy, p.rot, scale);
       counter.textContent = p.pairWith ? `${p.id}-${p.pairWith} / 39` : `${p.id} / 39`;
     }
+
+    function nextStep() {
+      if (mode === 'overview') return;
+      if (mode === 'inspect') { showOverview(); return; }
+
+      if (PANELES[step].pairWith === 37) {
+        step += 2;
+      } else {
+        step += 1;
+      }
+
+      if (step >= PANELES.length) {
+        showOverview();
+      } else {
+        renderStep();
+      }
+    }
+
+    function prevStep() {
+      if (mode === 'overview' || mode === 'inspect') {
+        mode = 'unfold';
+        step = PANELES.length - 1;
+        renderStep();
+        return;
+      }
+      if (step <= 0) return;
+      if (PANELES[step - 1].id === 37 && step >= 2) {
+        step -= 2;
+      } else {
+        step -= 1;
+      }
+      renderStep();
+    }
+
 
     function showOverview() {
       mode = 'overview';
@@ -279,38 +318,6 @@
       counter.textContent = `Panel ${p.id}`;
     }
 
-    function nextStep() {
-      if (mode === 'overview') return;
-      if (mode === 'inspect') { showOverview(); return; }
-
-      if (PANELES[step].pairWith === 36) {
-        step += 2;
-      } else {
-        step += 1;
-      }
-
-      if (step >= PANELES.length) {
-        showOverview();
-      } else {
-        renderStep();
-      }
-    }
-
-    function prevStep() {
-      if (mode === 'overview' || mode === 'inspect') {
-        mode = 'unfold';
-        step = PANELES.length - 1;
-        renderStep();
-        return;
-      }
-      if (step <= 0) return;
-      if (PANELES[step - 1].id === 36 && step >= 2) {
-        step -= 2;
-      } else {
-        step -= 1;
-      }
-      renderStep();
-    }
 
     document.getElementById('viewport').addEventListener('click', () => {
       if (mode === 'unfold') nextStep();
