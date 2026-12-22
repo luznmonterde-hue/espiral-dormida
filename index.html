@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Fanzine en Espiral</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
@@ -12,7 +12,8 @@
       font-family: Georgia, "Times New Roman", serif;
       overflow: hidden;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
+      min-height: 100dvh;
       touch-action: none;
     }
 
@@ -24,6 +25,7 @@
       justify-content: center;
       cursor: pointer;
       position: relative;
+      overflow: hidden;
       perspective: 2200px;
     }
 
@@ -105,21 +107,26 @@
 
     #ui {
       position: fixed;
-      bottom: 22px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
       align-items: center;
       z-index: 100;
-      background: rgba(244, 241, 234, 0.88);
+      background: rgba(244, 241, 234, 0.92);
       backdrop-filter: blur(8px);
-      padding: 7px 14px;
-      border-radius: 999px;
+      padding: 7px 12px;
+      border-radius: 20px;
       border: 1px solid rgba(28, 25, 23, 0.18);
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
-      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      width: max-content;
+      white-space: normal;
     }
+
     button, a.btn-link {
       background: transparent;
       color: #1c1917;
@@ -132,6 +139,7 @@
       text-decoration: none;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       transition: background 0.2s, color 0.2s;
     }
     button:hover:not(:disabled), a.btn-link:hover {
@@ -149,6 +157,23 @@
       min-width: 96px;
       text-align: center;
     }
+
+    @media (max-width: 600px) {
+      #ui {
+        gap: 5px;
+        padding: 6px 10px;
+        border-radius: 16px;
+      }
+      button, a.btn-link {
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+      #counter {
+        font-size: 12px;
+        min-width: 72px;
+        padding: 0 4px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -162,12 +187,12 @@
     <button id="btn-next" title="Siguiente paso">→</button>
     <button id="btn-overview">Vista general</button>
     <button id="btn-reset">Volver a doblar</button>
-    <a id="btn-ig" class="btn-link" href="https://www.instagram.com/dormidarevista/" target="_blank" rel="noopener noreferrer">ig</a>
+    <a id="btn-ig" class="btn-link" href="https://www.instagram.com/TU_CUENTA/" target="_blank" rel="noopener noreferrer">Instagram</a>
   </div>
 
   <script>
     const TILE = 240;
-    const INSTAGRAM_URL = 'https://www.instagram.com/dormidarevista/';
+    const INSTAGRAM_URL = 'https://www.instagram.com/TU_CUENTA/';
     document.documentElement.style.setProperty('--size', TILE + 'px');
     document.getElementById('btn-ig').href = INSTAGRAM_URL;
 
@@ -432,7 +457,6 @@
       setBodyMode('folding');
       btnReset.disabled = true;
 
-      // Muestra todos sin delay para poder plegarlos de 39 a 1 en cadena
       PANELES.forEach(p => {
         const el = els[p.id];
         el.style.transitionDelay = '0ms, 0ms, 0ms';
@@ -446,10 +470,8 @@
       applyCamera(b.cx, b.cy, 0, overviewScale);
 
       const reversed = [...PANELES].reverse(); // 39 -> 1
-      const pace = 95; // ms entre cada pliegue
-
-      // Deja el panel 1 abierto al final para que quede doblado en portada
-      const toFold = reversed.slice(0, -1);
+      const pace = 95;
+      const toFold = reversed.slice(0, -1); // deja el 1 abierto
 
       toFold.forEach((p, idx) => {
         const t = setTimeout(() => {
