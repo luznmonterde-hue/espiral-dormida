@@ -203,9 +203,9 @@
     <button id="btn-prev" title="Paso anterior">←</button>
     <span id="counter">1 / 39</span>
     <button id="btn-next" title="Siguiente paso">→</button>
-    <button id="btn-overview">Zoom out</button>
+    <button id="btn-overview">Vista general</button>
     <button id="btn-reset">Volver a doblar</button>
-    <a id="btn-ig" class="btn-link" href="https://www.instagram.com/dormidarevista/" target="_blank" rel="noopener noreferrer">Ig</a>
+    <a id="btn-ig" class="btn-link" href="https://www.instagram.com/dormidarevista/" target="_blank" rel="noopener noreferrer">Instagram</a>
   </div>
 
   <script>
@@ -439,13 +439,13 @@
       let cy = (p.r + 0.5) * TILE;
       let scale = Math.min(vw, vh) * 0.62 / TILE;
 
-if (isSpread) {
-  const otherId = p.spreadWith || p.spreadPrev;
-  const p2 = PANELES.find(x => x.id === otherId);
-  cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
+      if (isSpread) {
+        const otherId = p.spreadWith || p.spreadPrev;
+        const p2 = PANELES.find(x => x.id === otherId);
+        cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
         cy = ((p.r + p2.r) / 2 + 0.5) * TILE;
         scale = Math.min(vw, vh) * 0.48 / TILE;
-}
+      }
 
       applyCamera(cx, cy, p.rot, scale);
       counter.textContent = isSpread ? '36-37 / 39' : `${p.id} / 39`;
@@ -551,7 +551,16 @@ if (isSpread) {
     function nextStep() {
       if (mode === 'folding') return;
       if (mode === 'overview') return;
-      if (mode === 'inspect') { showOverview(); return; }
+
+      if (mode === 'inspect') {
+        const nextIdx = PANELES[step].spreadWith === 37 ? step + 2 : step + 1;
+        if (nextIdx >= PANELES.length) {
+          showOverview();
+        } else {
+          focusPanel(PANELES[nextIdx].id);
+        }
+        return;
+      }
 
       if (PANELES[step].spreadWith === 37) {
         step += 2;
@@ -568,12 +577,24 @@ if (isSpread) {
 
     function prevStep() {
       if (mode === 'folding') return;
-      if (mode === 'overview' || mode === 'inspect') {
+
+      if (mode === 'overview') {
         mode = 'unfold';
         step = PANELES.length - 1;
         renderStep({ reverse: true });
         return;
       }
+
+      if (mode === 'inspect') {
+        if (step <= 0) {
+          showOverview();
+          return;
+        }
+        const prevIdx = (PANELES[step - 1].id === 37 && step >= 2) ? step - 2 : step - 1;
+        focusPanel(PANELES[prevIdx].id);
+        return;
+      }
+
       if (step <= 0) return;
       if (PANELES[step - 1].id === 37 && step >= 2) {
         step -= 2;
@@ -609,6 +630,7 @@ if (isSpread) {
 
     window.addEventListener('resize', () => {
       if (mode === 'overview') showOverview();
+      else if (mode === 'inspect') focusPanel(PANELES[step].id);
       else if (mode !== 'folding') renderStep();
     });
 
