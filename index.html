@@ -16,7 +16,6 @@
       touch-action: none;
     }
 
-    /* Escenario donde vive la cámara */
     #viewport {
       width: 100%;
       height: 100%;
@@ -27,14 +26,12 @@
       position: relative;
     }
 
-    /* Contenedor que se traslada, rota y escala suavemente */
     #world {
       position: relative;
       transform-origin: 0 0;
       transition: transform 0.75s cubic-bezier(0.25, 0.8, 0.25, 1);
     }
 
-    /* Cada cuadradito del fanzine */
     .panel {
       position: absolute;
       width: var(--size);
@@ -58,7 +55,6 @@
       z-index: 10;
     }
 
-    /* Barra inferior editorial y discreta */
     #ui {
       position: fixed;
       bottom: 22px;
@@ -94,7 +90,7 @@
       font-size: 13px;
       opacity: 0.75;
       padding: 0 6px;
-      min-width: 58px;
+      min-width: 68px;
       text-align: center;
     }
   </style>
@@ -113,15 +109,9 @@
   </div>
 
   <script>
-    const TILE = 240; // Tamaño base en píxeles de cada cuadradito en el lienzo
+    const TILE = 240;
     document.documentElement.style.setProperty('--size', TILE + 'px');
 
-    /*
-      PANELES (39 módulos):
-      - r: fila, c: columna en la espiral
-      - rot: ángulo de giro de la cámara en grados (si gira al revés, cambia el signo)
-      - pairWith: opcional, para mostrar dos cuadros juntos con zoom out
-    */
     const PANELES = [
       // 1 al 8: recto (0°)
       { id: 1,  r: 7, c: 0, rot: 0 },
@@ -165,21 +155,14 @@
       { id: 31, r: 5, c: 4, rot: 360 },
       { id: 32, r: 5, c: 5, rot: 360 },
 
-      // 33 y 34: giro +90° (450° acumulado)
+      // 33 al 35: giro +90° (450° acumulado)
       { id: 33, r: 4, c: 5, rot: 450 },
       { id: 34, r: 3, c: 5, rot: 450 },
-
-      // 35: paso normal antes del par
       { id: 35, r: 2, c: 5, rot: 450 },
 
       // 36 y 37: sin girar, zoom out para ver ambos a la vez
       { id: 36, r: 2, c: 4, rot: 450, pairWith: 37 },
       { id: 37, r: 2, c: 3, rot: 450 },
-
-      // 38 y 39: últimos paneles / contraportada
-      { id: 38, r: 2, c: 2, rot: 360 },
-      { id: 39, r: 3, c: 2, rot: 360 }
-
 
       // 38 y 39: últimos paneles / contraportada
       { id: 38, r: 2, c: 2, rot: 360 },
@@ -190,7 +173,6 @@
     const counter = document.getElementById('counter');
     const els = {};
 
-    // Crear los 39 paneles usando los nombres 01@4x.png ... 39@4x.png
     PANELES.forEach(p => {
       const div = document.createElement('div');
       div.className = 'panel';
@@ -208,7 +190,7 @@
       els[p.id] = div;
     });
 
-    let step = 0; // índice en PANELES
+    let step = 0;
     let mode = 'unfold'; // 'unfold' | 'overview' | 'inspect'
 
     function getBounds() {
@@ -247,7 +229,6 @@
       let cy = (p.r + 0.5) * TILE;
       let scale = Math.min(vw, vh) * 0.62 / TILE;
 
-      // Caso especial 36-37: centrar entre ambos y hacer zoom out
       if (p.pairWith) {
         const p2 = PANELES.find(x => x.id === p.pairWith);
         cx = ((p.c + p2.c) / 2 + 0.5) * TILE;
@@ -257,6 +238,31 @@
 
       applyCamera(cx, cy, p.rot, scale);
       counter.textContent = p.pairWith ? `${p.id}-${p.pairWith} / 39` : `${p.id} / 39`;
+    }
+
+    function showOverview() {
+      mode = 'overview';
+      document.body.classList.add('overview');
+      updateVisibility(PANELES.length);
+      const b = getBounds();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const scale = Math.min((vw * 0.86) / b.w, (vh * 0.82) / b.h);
+      applyCamera(b.cx, b.cy, 0, scale);
+      counter.textContent = 'Espiral completa';
+    }
+
+    function focusPanel(id) {
+      mode = 'inspect';
+      document.body.classList.remove('overview');
+      const idx = PANELES.findIndex(x => x.id === id);
+      step = idx;
+      const p = PANELES[idx];
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const scale = Math.min(vw, vh) * 0.62 / TILE;
+      applyCamera((p.c + 0.5) * TILE, (p.r + 0.5) * TILE, p.rot, scale);
+      counter.textContent = `Panel ${p.id}`;
     }
 
     function nextStep() {
@@ -291,33 +297,6 @@
       }
       renderStep();
     }
-
-
-    function showOverview() {
-      mode = 'overview';
-      document.body.classList.add('overview');
-      updateVisibility(PANELES.length);
-      const b = getBounds();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const scale = Math.min((vw * 0.86) / b.w, (vh * 0.82) / b.h);
-      applyCamera(b.cx, b.cy, 0, scale);
-      counter.textContent = 'Espiral completa';
-    }
-
-    function focusPanel(id) {
-      mode = 'inspect';
-      document.body.classList.remove('overview');
-      const idx = PANELES.findIndex(x => x.id === id);
-      step = idx;
-      const p = PANELES[idx];
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const scale = Math.min(vw, vh) * 0.62 / TILE;
-      applyCamera((p.c + 0.5) * TILE, (p.r + 0.5) * TILE, p.rot, scale);
-      counter.textContent = `Panel ${p.id}`;
-    }
-
 
     document.getElementById('viewport').addEventListener('click', () => {
       if (mode === 'unfold') nextStep();
